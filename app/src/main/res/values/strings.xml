@@ -7,6 +7,7 @@
     <string name="auth_sign_in_google">Zaloguj się przez Google</string>
     <string name="auth_signing_in">Logowanie…</string>
     <string name="auth_hero_desc">Ilustracja kotła na pelet i drewnianego opału</string>
+    <string name="default_web_client_id" translatable="false">14271609364-7njfcebe5mf37mffbun09qoi0g8uijrs.apps.googleusercontent.com</string>
 
     <string name="nav_charts">Wykresy</string>
     <string name="nav_history">Historia</string>
