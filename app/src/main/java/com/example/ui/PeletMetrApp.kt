@@ -342,7 +342,7 @@ fun PeletMetrApp(
                                             )
                                         },
                                         onDeleteStockBatch = viewModel::deleteStockBatch,
-                                        onCheckForUpdates = viewModel::checkForUpdates,
+                                        onCheckForUpdates = { viewModel.checkForUpdates() },
                                         onSignOut = {
                                             signOut(
                                                 credentialManager = credentialManager,

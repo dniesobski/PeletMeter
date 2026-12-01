@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Scale
 import androidx.compose.material3.Button
@@ -33,6 +34,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,10 +51,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
@@ -63,19 +67,22 @@ fun AuthScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val appSha1 = remember(context) { getAppSigningSha1(context) }
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showSha1Helper by remember { mutableStateOf(false) }
+    var sha1Copied by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
             onAuthSuccess = onAuthSuccess,
-            onUnauthenticated = { /* Czekaj na przycisk użytkownika */ },
-            scope = scope
+            onUnauthenticated = { /* Czekaj na przycisk użytkownika */ }
         )
     }
 
@@ -200,12 +207,44 @@ fun AuthScreen(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = errorMessage!!,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(14.dp)
-                    )
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            text = errorMessage!!,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        if (showSha1Helper && !appSha1.isNullOrBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Jeśli po wybraniu konta Google logowanie wraca tutaj (APK podpisane własnym kluczem), dodaj ten odcisk SHA-1 w Firebase Console → Ustawienia projektu:",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = appSha1,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    clipboardManager.setText(AnnotatedString(appSha1))
+                                    sha1Copied = true
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (sha1Copied) "Skopiowano SHA-1" else "Kopiuj SHA-1")
+                            }
+                        }
+                    }
                 }
             }
 
@@ -214,6 +253,8 @@ fun AuthScreen(
             Button(
                 onClick = {
                     errorMessage = null
+                    showSha1Helper = false
+                    sha1Copied = false
                     isLoading = true
                     onGoogleSignInClicked(
                         context = context,
@@ -222,13 +263,20 @@ fun AuthScreen(
                             isLoading = false
                             onAuthSuccess()
                         },
-                        onAuthError = { msg ->
+                        onAuthError = { msg, sha1Hint ->
                             isLoading = false
                             errorMessage = msg
+                            showSha1Helper = sha1Hint
                         },
                         scope = scope,
-                        onAuthCancelled = {
+                        onAuthCancelled = { diagnostic ->
                             isLoading = false
+                            errorMessage = if (diagnostic != null) {
+                                "Logowanie Google zostało przerwane lub odrzucone ($diagnostic)."
+                            } else {
+                                "Logowanie Google zostało anulowane lub odrzucone przez Usługi Google Play."
+                            }
+                            showSha1Helper = true
                         }
                     )
                 },

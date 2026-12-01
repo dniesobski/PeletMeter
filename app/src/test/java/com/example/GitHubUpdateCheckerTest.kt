@@ -23,10 +23,12 @@ class GitHubUpdateCheckerTest {
               "tag_name": "v1.3.0",
               "name": "PeletMetr 1.3.0",
               "body": "Dodano wykres kosztów",
+              "published_at": "2026-12-01T10:15:30Z",
               "html_url": "https://github.com/dniesobski/PeletMeter/releases/tag/v1.3.0",
               "assets": [
                 {
                   "name": "peletmetr-release.apk",
+                  "size": 12582912,
                   "browser_download_url": "https://github.com/dniesobski/PeletMeter/releases/download/v1.3.0/peletmetr-release.apk"
                 }
               ]
@@ -37,6 +39,9 @@ class GitHubUpdateCheckerTest {
         assertTrue(state is UpdateCheckState.UpdateAvailable)
         val available = state as UpdateCheckState.UpdateAvailable
         assertEquals("v1.3.0", available.latestVersion)
+        assertEquals("2026-12-01", available.publishedDate)
+        assertEquals("peletmetr-release.apk", available.apkName)
+        assertEquals(12582912L, available.apkSizeBytes)
         assertEquals(
             "https://github.com/dniesobski/PeletMeter/releases/download/v1.3.0/peletmetr-release.apk",
             available.apkDownloadUrl

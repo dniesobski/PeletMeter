@@ -284,11 +284,21 @@ class PelletViewModel(
         }
     }
 
-    fun checkForUpdates() {
+    init {
+        checkForUpdates(silentIfError = true)
+    }
+
+    fun checkForUpdates(silentIfError: Boolean = false) {
         if (_updateCheckState.value is UpdateCheckState.Checking) return
         viewModelScope.launch {
-            _updateCheckState.value = UpdateCheckState.Checking
-            _updateCheckState.value = GitHubUpdateChecker.checkForUpdates()
+            if (!silentIfError) {
+                _updateCheckState.value = UpdateCheckState.Checking
+            }
+            val result = GitHubUpdateChecker.checkForUpdates()
+            if (silentIfError && result is UpdateCheckState.Error) {
+                return@launch
+            }
+            _updateCheckState.value = result
         }
     }
 

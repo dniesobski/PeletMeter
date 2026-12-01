@@ -17,9 +17,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -136,6 +138,7 @@ fun SettingsScreen(
     var stockPriceText by remember { mutableStateOf("") }
     var stockNoteText by remember { mutableStateOf("") }
     var stockError by remember { mutableStateOf<String?>(null) }
+    var showUpdateDetailsDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(settings.bagCapacityKg) {
         bagCapacityText = if (settings.bagCapacityKg % 1.0 == 0.0) {
@@ -741,6 +744,30 @@ fun SettingsScreen(
                                         style = MaterialTheme.typography.titleSmall,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
+                                    val metaParts = buildList {
+                                        if (updateCheckState.releaseName.isNotBlank() &&
+                                            updateCheckState.releaseName != updateCheckState.latestVersion
+                                        ) {
+                                            add(updateCheckState.releaseName)
+                                        }
+                                        updateCheckState.publishedDate?.let { add(it) }
+                                        val sizeMb = updateCheckState.apkSizeBytes?.let { bytes ->
+                                            if (bytes > 0L) String.format(java.util.Locale.forLanguageTag("pl-PL"), "%.1f MB", bytes / (1024.0 * 1024.0)) else null
+                                        }
+                                        if (!updateCheckState.apkName.isNullOrBlank() && sizeMb != null) {
+                                            add("${updateCheckState.apkName} ($sizeMb)")
+                                        } else if (sizeMb != null) {
+                                            add(sizeMb)
+                                        }
+                                    }
+                                    if (metaParts.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = metaParts.joinToString(" • "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                        )
+                                    }
                                     if (updateCheckState.releaseNotes.isNotBlank()) {
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
@@ -753,26 +780,38 @@ fun SettingsScreen(
                                     }
                                     Spacer(modifier = Modifier.height(10.dp))
                                     val targetUrl = updateCheckState.apkDownloadUrl ?: updateCheckState.releaseUrl
-                                    Button(
-                                        onClick = { runCatching { uriHandler.openUri(targetUrl) } },
-                                        shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("download_github_update_button")
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = if (updateCheckState.apkDownloadUrl != null) {
-                                                stringResource(R.string.settings_update_download_apk)
-                                            } else {
-                                                stringResource(R.string.settings_update_open_release)
-                                            }
-                                        )
+                                        OutlinedButton(
+                                            onClick = { showUpdateDetailsDialog = true },
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text("Szczegóły")
+                                        }
+                                        Button(
+                                            onClick = { runCatching { uriHandler.openUri(targetUrl) } },
+                                            shape = RoundedCornerShape(14.dp),
+                                            modifier = Modifier
+                                                .weight(1.4f)
+                                                .testTag("download_github_update_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = if (updateCheckState.apkDownloadUrl != null) {
+                                                    "Pobierz APK"
+                                                } else {
+                                                    "Otwórz wydanie"
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -972,6 +1011,64 @@ fun SettingsScreen(
         ) {
             DatePicker(state = datePickerState)
         }
+    }
+
+    val availableUpdate = updateCheckState as? UpdateCheckState.UpdateAvailable
+    if (showUpdateDetailsDialog && availableUpdate != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showUpdateDetailsDialog = false },
+            title = {
+                Text(text = availableUpdate.releaseName.ifBlank { availableUpdate.latestVersion })
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = "Wersja: ${availableUpdate.latestVersion} (obecnie: ${BuildConfig.VERSION_NAME})",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    availableUpdate.publishedDate?.let { date ->
+                        Text(
+                            text = "Data wydania: $date",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (!availableUpdate.apkName.isNullOrBlank()) {
+                        val sizeText = availableUpdate.apkSizeBytes?.let { bytes ->
+                            if (bytes > 0L) " • ${String.format(java.util.Locale.forLanguageTag("pl-PL"), "%.1f MB", bytes / (1024.0 * 1024.0))}" else ""
+                        }.orEmpty()
+                        Text(
+                            text = "Plik: ${availableUpdate.apkName}$sizeText",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = availableUpdate.releaseNotes.ifBlank { "Brak dodatkowego opisu zmian dla tego wydania." },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            },
+            confirmButton = {
+                val targetUrl = availableUpdate.apkDownloadUrl ?: availableUpdate.releaseUrl
+                Button(
+                    onClick = {
+                        showUpdateDetailsDialog = false
+                        runCatching { uriHandler.openUri(targetUrl) }
+                    }
+                ) {
+                    Text(if (availableUpdate.apkDownloadUrl != null) "Pobierz APK" else "Otwórz na GitHub")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUpdateDetailsDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 }
 

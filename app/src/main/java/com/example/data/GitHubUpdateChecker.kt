@@ -18,6 +18,9 @@ sealed interface UpdateCheckState {
         val latestVersion: String,
         val releaseName: String,
         val releaseNotes: String,
+        val publishedDate: String?,
+        val apkName: String?,
+        val apkSizeBytes: Long?,
         val releaseUrl: String,
         val apkDownloadUrl: String?
     ) : UpdateCheckState
@@ -45,6 +48,7 @@ internal data class GitHubReleaseDto(
     @Json(name = "tag_name") val tagName: String? = null,
     @Json(name = "name") val name: String? = null,
     @Json(name = "body") val body: String? = null,
+    @Json(name = "published_at") val publishedAt: String? = null,
     @Json(name = "html_url") val htmlUrl: String? = null,
     @Json(name = "assets") val assets: List<GitHubAssetDto>? = null
 )
@@ -52,6 +56,7 @@ internal data class GitHubReleaseDto(
 @JsonClass(generateAdapter = true)
 internal data class GitHubAssetDto(
     @Json(name = "name") val name: String? = null,
+    @Json(name = "size") val size: Long? = null,
     @Json(name = "browser_download_url") val browserDownloadUrl: String? = null
 )
 
@@ -126,22 +131,25 @@ object GitHubUpdateChecker {
         val tagName = dto.tagName.orEmpty().trim()
         val releaseName = dto.name?.takeIf { it.isNotBlank() } ?: tagName
         val releaseNotes = dto.body.orEmpty().trim()
+        val publishedDate = dto.publishedAt?.take(10)?.takeIf { it.length == 10 }
         val htmlUrl = dto.htmlUrl?.takeIf { it.isNotBlank() } ?: REPO_RELEASES_URL
 
-        val apkUrl = dto.assets
+        val apkAsset = dto.assets
             ?.firstOrNull { asset ->
                 asset.name.orEmpty().endsWith(".apk", ignoreCase = true) &&
                     !asset.browserDownloadUrl.isNullOrBlank()
             }
-            ?.browserDownloadUrl
 
         return if (tagName.isNotBlank() && compareVersions(tagName, currentVersionName) > 0) {
             UpdateCheckState.UpdateAvailable(
                 latestVersion = tagName,
                 releaseName = releaseName,
                 releaseNotes = releaseNotes,
+                publishedDate = publishedDate,
+                apkName = apkAsset?.name,
+                apkSizeBytes = apkAsset?.size,
                 releaseUrl = htmlUrl,
-                apkDownloadUrl = apkUrl
+                apkDownloadUrl = apkAsset?.browserDownloadUrl
             )
         } else {
             UpdateCheckState.UpToDate(
@@ -170,6 +178,9 @@ object GitHubUpdateChecker {
                     latestVersion = tagName,
                     releaseName = "Tag $tagName",
                     releaseNotes = "",
+                    publishedDate = null,
+                    apkName = null,
+                    apkSizeBytes = null,
                     releaseUrl = "$REPO_WEB_URL/releases/tag/$tagName",
                     apkDownloadUrl = null
                 )
