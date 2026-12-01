@@ -20,7 +20,7 @@ android {
     applicationId = "com.aistudio.peletmetr.kxqvmr"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
+    versionCode = ciRunNumber?.toIntOrNull() ?: 1
     versionName = providers.gradleProperty("appVersionName").orNull
       ?.takeIf { it.isNotBlank() }
       ?: ciRunNumber?.let { "v1.0.$it" }
@@ -30,14 +30,29 @@ android {
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
   // and updating Android apps in AI Studio.
- signingConfigs {
-        create("release") {
-            storeFile = file("../key.jks")
-            storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "TWOJE_HASLO_DO_KEYSTORE"
-            keyAlias = System.getenv("KEY_ALIAS") ?: "zsme_key"
-            keyPassword = System.getenv("KEY_PASSWORD") ?: "TWOJE_HASLO_DO_KLUCZA"
-        }
+  signingConfigs {
+    create("release") {
+      val ciKeystore = file("../key.jks")
+      if (ciKeystore.exists()) {
+        storeFile = ciKeystore
+        storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "TWOJE_HASLO_DO_KEYSTORE"
+        keyAlias = System.getenv("KEY_ALIAS") ?: "zsme_key"
+        keyPassword = System.getenv("KEY_PASSWORD") ?: "TWOJE_HASLO_DO_KLUCZA"
+      } else {
+        val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+        storeFile = file(keystorePath)
+        storePassword = System.getenv("STORE_PASSWORD") ?: System.getenv("KEYSTORE_PASSWORD")
+        keyAlias = System.getenv("KEY_ALIAS") ?: "upload"
+        keyPassword = System.getenv("KEY_PASSWORD")
+      }
     }
+    create("debugConfig") {
+      storeFile = file("${rootDir}/debug.keystore")
+      storePassword = "android"
+      keyAlias = "androiddebugkey"
+      keyPassword = "android"
+    }
+  }
 
   buildTypes {
     release {
@@ -47,6 +62,11 @@ android {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
+    }
+    debug {
+      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
+      // AI Studio.
+      signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
   compileOptions {
@@ -72,7 +92,7 @@ secrets {
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
 
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.ERROR }
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.

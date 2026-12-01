@@ -27,8 +27,10 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Odtworzenie klucza .jks i budowanie Release APK
+      - name: Odtworzenie konfiguracji Firebase, klucza .jks i budowanie Release APK
         env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -37,8 +39,31 @@ jobs:
           PROJECT_DIR=$(dirname "$PROJECT_FILE")
           cd "$PROJECT_DIR"
 
-          # Odtwarza Twój plik klucza .jks w głównym folderze projektu
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > key.jks
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            TRIMMED_GS=$(printf '%s' "$GOOGLE_SERVICES_JSON" | sed 's/^[[:space:]]*//')
+            case "$TRIMMED_GS" in
+              \{*)
+                printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+                ;;
+              *)
+                printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d ' \t\r\n' | base64 --decode > app/google-services.json
+                ;;
+            esac
+          fi
+
+          if [ ! -s app/google-services.json ]; then
+            echo "::error::Brak pliku app/google-services.json lub pusty sekret GOOGLE_SERVICES_JSON."
+            exit 1
+          fi
+
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 --decode > key.jks
+          fi
+
+          if [ ! -s key.jks ]; then
+            echo "::error::Brak pliku key.jks (sprawdź sekret KEYSTORE_BASE64)."
+            exit 1
+          fi
 
           # Buduje podpisaną wersję produkcyjną (Release)
           gradle assembleRelease
